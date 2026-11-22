@@ -79,6 +79,7 @@ app.use("/api/documents", (req, res, next) => {
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/courses", require("./routes/courses"));
 app.use("/api/enrollments", require("./routes/enrollments"));
+app.use("/api/catalogue-applications", require("./routes/catalogue-applications"));
 app.use("/api/internships", require("./routes/internships"));
 app.use("/api/companies", require("./routes/companies"));
 app.use("/api/admin", require("./routes/admin"));

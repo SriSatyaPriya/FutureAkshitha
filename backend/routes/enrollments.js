@@ -19,7 +19,7 @@ router.post("/", [authenticate, requireRole("student")], async (req, res) => {
     }
 
     const [courses] = await pool.execute(
-      "SELECT id FROM courses WHERE id = ? AND status = 'active'",
+      "SELECT id FROM courses WHERE id = ? AND status IN ('published', 'active')",
       [course_id]
     );
 
@@ -71,7 +71,7 @@ router.get("/my", [authenticate, requireRole("student")], async (req, res) => {
   try {
     const [enrollments] = await pool.execute(
       `SELECT e.id, e.student_id, e.status, e.enrolled_at,
-               c.id AS course_id, c.title, c.domain, c.duration, c.fee, c.credits
+               c.id AS course_id, c.title, c.domain, c.duration, c.fee, c.credits, c.language
         FROM enrollments e
         JOIN courses c ON c.id = e.course_id
         WHERE e.student_id = ?

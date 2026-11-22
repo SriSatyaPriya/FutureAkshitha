@@ -24,10 +24,17 @@ export async function apiRequest(endpoint, options = {}) {
     ...options.headers,
   };
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const controller =
+    options.signal ||
+    (typeof AbortController !== "undefined" ? new AbortController() : null);
+
+  const fetchOptions = {
     ...options,
     headers,
-  });
+    ...(controller ? { signal: controller.signal } : {}),
+  };
+
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, fetchOptions);
 
   if (!response.ok) {
     let message = `Request failed: ${response.status}`;

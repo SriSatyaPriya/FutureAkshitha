@@ -665,16 +665,42 @@ button { font: inherit; }
 }
 
 .dashboard-record-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  max-width: 45%;
-  padding: 7px 11px;
-  color: #f0d28b;
-  background: #d5a74718;
-  border: 1px solid #d5a74735;
-  border-radius: 20px;
+  box-sizing: border-box;
+  min-width: 78px;
+  height: 34px;
+  padding: 7px 16px;
+  color: #ffffff;
+  background: #f59e0b;
+  border: 1px solid #f59e0b;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+
+.dashboard-record-status.pending {
+  min-width: 78px;
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #ffffff;
+}
+
+.dashboard-record-status.approved {
+  min-width: 88px;
+  background: #22c55e;
+  border-color: #22c55e;
+  color: #ffffff;
+}
+
+.dashboard-record-status.rejected {
+  min-width: 82px;
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #ffffff;
 }
 
 /* Tablet */
@@ -769,7 +795,10 @@ button { font: inherit; }
   }
 
   .dashboard-record-status {
-    max-width: 100%;
+    min-width: auto;
+    height: auto;
+    padding: 6px 12px;
+    font-size: 10px;
   }
 
   .dashboard-empty {
@@ -9030,15 +9059,15 @@ body {
 .courses-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
+  gap: 14px;
 }
 
 .course-card {
   position: relative;
-  padding: 24px;
+  padding: 16px;
   background: #0a1730;
   border: 1px solid #1f3454;
-  border-radius: 16px;
+  border-radius: 12px;
   transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
   display: flex;
   flex-direction: column;
@@ -9046,8 +9075,8 @@ body {
 }
 
 .course-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  transform: translateY(-4px);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.25);
   border-color: #e6b85c;
 }
 
@@ -9056,43 +9085,39 @@ body {
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1f3454;
 }
 
 .course-type-badge {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
-  padding: 5px 9px;
+  padding: 4px 8px;
   border-radius: 6px;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-}
-
-.course-type-badge.course {
   background: #1f3454;
   color: #e6b85c;
 }
 
-.course-type-badge.internship {
-  background: #1f3454;
-  color: #e6b85c;
-}
-
+.course-type-badge.course,
+.course-type-badge.internship,
 .course-type-badge.project {
   background: #1f3454;
   color: #e6b85c;
 }
 
 .course-credit-badge {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
-  padding: 5px 9px;
+  padding: 4px 8px;
   border-radius: 6px;
   background: #1f3454;
   color: #e6b85c;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .course-card-body {
@@ -9101,27 +9126,27 @@ body {
 
 .course-category {
   color: #e6b85c;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
-  letter-spacing: 1.4px;
+  letter-spacing: 1.2px;
   text-transform: uppercase;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   display: block;
 }
 
 .course-card h3 {
   color: #ffffff;
   font-family: "Manrope", sans-serif;
-  font-size: 18px;
-  margin: 0 0 8px;
+  font-size: 15px;
+  margin: 0 0 6px;
   line-height: 1.4;
 }
 
 .course-description {
   color: #cbd5e1;
-  font-size: 13px;
-  line-height: 1.7;
-  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 8px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -9133,56 +9158,56 @@ body {
   align-items: center;
   gap: 5px;
   font-size: 11px;
-  color: #aebdd5;
+  color: #cbd5e1;
   margin-bottom: 8px;
 }
 
 .course-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 12px;
-  font-size: 12px;
-  color: #aebdd5;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: #cbd5e1;
 }
 
 .course-skills {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 4px;
 }
 
 .course-skills span {
-  padding: 4px 8px;
+  padding: 3px 7px;
   border-radius: 6px;
   background: #1f3454;
   color: #cbd5e1;
-  font-size: 11px;
+  font-size: 10px;
   border: 1px solid #2d4a6e;
 }
 
 .course-card-footer {
-  margin-top: 14px;
-  padding-top: 14px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid #1f3454;
   display: flex;
-  gap: 10px;
+  gap: 8px;
 }
 
 .course-details-button,
 .course-enroll-button {
   flex: 1;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.2s;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .course-details-button {
@@ -9215,6 +9240,159 @@ body {
 
 .course-enroll-button.enrolled:hover {
   background: #10653c;
+}
+
+.course-apply-button {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid #e6b85c;
+  background: #e6b85c;
+  color: #071126;
+}
+
+.course-apply-button:hover {
+  background: #f0ca79;
+}
+
+.course-apply-button:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Catalogue loading skeleton */
+.courses-loading-skeleton {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  padding: 20px 0;
+}
+
+.course-skeleton {
+  display: flex;
+  flex-direction: column;
+  background: #0a1730;
+  border: 1px solid #1f3454;
+  border-radius: 14px;
+  height: 320px;
+}
+
+.skeleton-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1f3454;
+}
+
+.skeleton-badge,
+.skeleton-credits,
+.skeleton-category,
+.skeleton-title,
+.skeleton-desc,
+.skeleton-meta-item,
+.skeleton-skill,
+.skeleton-button {
+  background: linear-gradient(90deg, #1f3454 25%, #2d4a6e 50%, #1f3454 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s infinite;
+  border-radius: 4px;
+}
+
+.skeleton-badge {
+  width: 80px;
+  height: 16px;
+}
+
+.skeleton-credits {
+  width: 90px;
+  height: 16px;
+}
+
+.skeleton-category {
+  width: 100px;
+  height: 10px;
+  margin-bottom: 8px;
+  display: block;
+}
+
+.skeleton-title {
+  width: 100%;
+  height: 18px;
+  margin: 0 0 8px;
+}
+
+.skeleton-desc {
+  width: 100%;
+  height: 40px;
+  margin: 0 0 12px;
+}
+
+.skeleton-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.skeleton-meta-item {
+  width: 90px;
+  height: 12px;
+}
+
+.skeleton-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.skeleton-skill {
+  width: 70px;
+  height: 14px;
+}
+
+.skeleton-footer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #1f3454;
+  display: flex;
+  gap: 8px;
+}
+
+.skeleton-button {
+  flex: 1;
+  height: 34px;
+}
+
+/* Error state */
+.courses-error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 60px 20px;
+  color: #aebdd5;
+}
+
+.courses-error-state .auth-message {
+  margin: 0 0 16px;
+  color: #a33b32;
+  font-size: 12px;
+}
+
+.courses-error-state button {
+  margin-top: 8px;
 }
 
 /* Empty state */
@@ -9298,159 +9476,215 @@ body {
   background: #193660;
 }
 
-/* Detail Modal */
-.course-modal-backdrop {
+/* Enrolment confirmation modal */
+.enroll-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: #09172fb8;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: #09172fbf;
+  backdrop-filter: blur(6px);
 }
 
-.course-modal {
+.enroll-modal {
   position: relative;
   width: 100%;
-  max-width: 640px;
-  max-height: 85vh;
+  max-width: 500px;
+  max-height: calc(100dvh - 150px);
   overflow-y: auto;
-  padding: 32px;
-  background: #ffffff;
-  border-radius: 18px;
+  padding: 20px 18px;
+  background: #0B1730;
+  border: 1px solid #D6A84F;
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
 }
 
-.course-modal-close {
+.enroll-modal-close {
   position: absolute;
-  top: 16px;
-  right: 18px;
-  background: transparent;
-  border: none;
-  font-size: 26px;
+  top: 12px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: #12213D;
+  border: 1px solid #D6A84F;
+  border-radius: 8px;
+  color: #FFFFFF;
+  font-size: 20px;
   cursor: pointer;
-  color: #aebdd5;
   line-height: 1;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
 }
 
-.course-modal-label {
+.enroll-modal-close:hover {
+  background: #D6A84F;
+  border-color: #D6A84F;
+  color: #07152f;
+}
+
+.enroll-modal-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: #a67a25;
+  gap: 7px;
+  color: #E9B957;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 1.6px;
   text-transform: uppercase;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
-.course-modal h2 {
-  margin: 0 0 16px;
-  font-size: clamp(24px, 4vw, 32px);
-  color: #102448;
+.enroll-modal h2 {
+  margin: 0 0 12px;
+  font-size: clamp(20px, 4vw, 26px);
+  color: #FFFFFF;
   line-height: 1.3;
+  font-family: "Manrope", sans-serif;
 }
 
-.course-modal-grid {
+.enroll-modal-success-message {
+  margin: 0 0 20px;
+  color: #E8EEF7;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.enroll-modal-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 24px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  margin-bottom: 18px;
 }
 
-.course-modal-field {
+.enroll-modal-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px;
-  background: #0a1730;
-  border-radius: 10px;
+  padding: 8px 10px;
+  background: #12213D;
+  border: 1px solid #2d4a6e;
+  border-radius: 9px;
 }
 
 .field-label {
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 800;
-  color: #a87926;
+  color: #AAB9D0;
   text-transform: uppercase;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .field-value {
-  font-size: 14px;
-  color: #17233f;
+  font-size: 12.5px;
+  color: #E8EEF7;
   white-space: pre-wrap;
+  line-height: 1.4;
 }
 
-.status-badge {
+.enroll-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.enroll-modal-cancel,
+.enroll-modal-confirm {
+  flex: 1;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.course-modal-section {
-  margin-bottom: 20px;
-}
-
-.course-modal-section h3 {
-  margin: 0 0 8px;
-  font-size: 16px;
-  color: #102448;
-}
-
-.course-modal-section p {
-  margin: 0;
-  color: #aebdd5;
-  font-size: 14px;
-  line-height: 1.8;
-}
-
-.course-modal-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid #edf0f5;
-}
-
-.course-modal-secondary,
-.course-modal-primary {
-  flex: 1;
   padding: 11px 18px;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.2s;
+  white-space: nowrap;
 }
 
-.course-modal-secondary {
-  border: 1px solid #dce2ec;
-  background: #071126;
-  color: #102448;
+.enroll-modal-cancel {
+  border: 1px solid #D6A84F;
+  background: transparent;
+  color: #E9B957;
 }
 
-.course-modal-secondary:hover {
-  background: #0a1730;
+.enroll-modal-cancel:hover {
+  background: #D6A84F;
+  color: #07152f;
 }
 
-.course-modal-primary {
-  border: none;
-  background: #102448;
-  color: #fff;
+.enroll-modal-confirm {
+  border: 1px solid #D6A84F;
+  background: #D6A84F;
+  color: #07152f;
 }
 
-.course-modal-primary:hover {
-  background: #193660;
+.enroll-modal-confirm:hover {
+  background: #F0CA79;
+  color: #07152f;
+}
+
+.enroll-modal-confirm:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  background: #4b5a72;
+}
+
+.enroll-spin {
+  animation: enrollSpin 1s linear infinite;
+}
+
+@keyframes enrollSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (max-width: 640px) {
+  .enroll-modal-backdrop {
+    padding: 12px;
+  }
+  .enroll-modal {
+    max-height: 90vh;
+    padding: 20px 16px;
+    border-radius: 12px;
+  }
+  .enroll-modal-close {
+    top: 10px;
+    right: 10px;
+    width: 32px;
+    height: 32px;
+    font-size: 18px;
+  }
+  .enroll-modal-fields {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .enroll-modal-actions {
+    flex-direction: column;
+  }
+  .enroll-modal-cancel,
+  .enroll-modal-confirm {
+    width: 100%;
+    padding: 11px;
+  }
 }
 
 @media (max-width: 1024px) {
   .courses-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .course-modal-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 1024px) {
@@ -9471,8 +9705,6 @@ body {
   .course-card-body { padding: 0; }
   .course-card-footer { flex-direction: column; }
   .course-details-button, .course-enroll-button { width: 100%; }
-  .course-modal { padding: 24px; }
-  .course-modal-actions { flex-direction: column; }
   .courses-career-banner { flex-direction: column; align-items: stretch; text-align: center; gap: 20px; padding: 30px 20px; }
   .courses-career-banner h2 { font-size: 18px; }
   .courses-career-banner p { font-size: 13px; text-align: center; }

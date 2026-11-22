@@ -131,6 +131,49 @@ async function main() {
   await addColumnIfMissing("courses", "credits INT NULL DEFAULT 0");
   console.log("ok: courses.credits column");
 
+  // Create the course enrolments table if it does not already exist.
+  // Safe to re-run; never drops existing data.
+  await pool.query([
+    `CREATE TABLE IF NOT EXISTS enrollments (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      student_id INT NOT NULL,
+      course_id INT NOT NULL,
+      status ENUM('pending','approved','completed','cancelled') DEFAULT 'pending',
+      enrolled_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY unique_enrollment (student_id, course_id),
+      CONSTRAINT enrollments_student_fk FOREIGN KEY (student_id)
+        REFERENCES users (id) ON DELETE CASCADE,
+      CONSTRAINT enrollments_course_fk FOREIGN KEY (course_id)
+        REFERENCES courses (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  ].join("; "));
+  console.log("ok: enrollments table");
+
+  // Ensure enrollments table has enrolled_at column (backward-compatible, never drops data).
+  await addColumnIfMissing("enrollments", "enrolled_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP");
+  console.log("ok: enrollments.enrolled_at column");
+
+  // Create the catalogue applications table for internship/project applications from the catalogue.
+  // Safe to re-run; never drops existing data.
+  await pool.query([
+    `CREATE TABLE IF NOT EXISTS catalogue_applications (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      student_id INT NOT NULL,
+      course_id INT NOT NULL,
+      item_type ENUM('internship','project') NOT NULL,
+      status ENUM('pending','approved','rejected') DEFAULT 'pending',
+      applied_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY unique_catalogue_application (student_id, course_id),
+      CONSTRAINT catalogue_applications_student_fk FOREIGN KEY (student_id)
+        REFERENCES users (id) ON DELETE CASCADE,
+      CONSTRAINT catalogue_applications_course_fk FOREIGN KEY (course_id)
+        REFERENCES courses (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  ].join("; "));
+  console.log("ok: catalogue_applications table");
+
   // Catalogue metadata columns (added to existing courses table, never drops data).
   await addColumnIfMissing("courses", "item_type ENUM('course','internship','project') DEFAULT 'course'");
   await addColumnIfMissing("courses", "source_annexure VARCHAR(40) NULL");
@@ -143,6 +186,29 @@ async function main() {
   await addColumnIfMissing("courses", "duration_hours INT NULL");
   await addColumnIfMissing("courses", "duration_weeks INT NULL");
   console.log("ok: catalogue metadata columns");
+
+  // Indexes for fast catalogue filtering on published status + item_type / annexure / category
+  async function addIndexIfMissing(table, indexName, columns) {
+    const [exists] = await pool.query(
+      `SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+      [table, indexName]
+    );
+    if (!exists.length) {
+      await pool.query(`CREATE INDEX ${indexName} ON ${table} (${columns})`);
+      console.log(`+ index ${table}.${indexName} (${columns})`);
+    }
+  }
+
+  await addIndexIfMissing("courses", "idx_courses_status_item_type", "status, item_type");
+  await addIndexIfMissing("courses", "idx_courses_status_annexure", "status, source_annexure");
+  await addIndexIfMissing("courses", "idx_courses_status_category", "status, source_category");
+  await addIndexIfMissing("courses", "idx_courses_source_order", "source_order");
+  await addIndexIfMissing("courses", "idx_courses_language", "status, language");
+  await addIndexIfMissing("courses", "idx_courses_vertical", "status, vertical");
+  await addIndexIfMissing("courses", "idx_courses_credits", "status, credits");
+  await addIndexIfMissing("courses", "idx_courses_duration_hours", "status, duration_hours");
+  await addIndexIfMissing("courses", "idx_courses_duration_weeks", "status, duration_weeks");
 
   // Widen status enum to support draft / published / archived (adds values, keeps existing).
   try {

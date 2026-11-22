@@ -78,6 +78,25 @@ export default function Login() {
         throw new Error("Unable to start your session. Please try again.");
       }
 
+      // If a course enrollment was pending before login, redirect to the
+      // courses page so the enrollment confirmation can resume for that course.
+      const pendingCourseId = sessionStorage.getItem("future-akshitha:pending-enroll-course");
+      if (pendingCourseId) {
+        sessionStorage.removeItem("future-akshitha:pending-enroll-course");
+        navigate(`/courses?enroll=${pendingCourseId}`, { replace: true });
+        return;
+      }
+
+      // If a catalogue application was pending before login, redirect to the
+      // courses page so the application confirmation can resume for that item.
+      const pendingApplyCourseId = sessionStorage.getItem("future-akshitha:pending-apply-course");
+      if (pendingApplyCourseId) {
+        sessionStorage.removeItem("future-akshitha:pending-apply-course");
+        sessionStorage.removeItem("future-akshitha:pending-apply-type");
+        navigate(`/courses?apply=${pendingApplyCourseId}`, { replace: true });
+        return;
+      }
+
       const dashboardPaths = {
         student: "/student-dashboard",
         company: "/company-dashboard",

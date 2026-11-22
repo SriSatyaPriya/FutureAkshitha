@@ -18,7 +18,7 @@ router.post("/:id/demo", authenticate, requireRole("student"), async (req, res) 
     }
 
     const [courses] = await pool.execute(
-      "SELECT title FROM courses WHERE id = ? AND status = 'active'",
+      "SELECT title FROM courses WHERE id = ? AND status IN ('published', 'active')",
       [courseId]
     );
 

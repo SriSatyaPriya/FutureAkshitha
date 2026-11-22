@@ -80,6 +80,7 @@ export default function AdminDashboard() {
   const [students, setStudents] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [catalogueApplications, setCatalogueApplications] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [courses, setCourses] = useState([]);
   const [certificates, setCertificates] = useState([]);
@@ -222,7 +223,7 @@ export default function AdminDashboard() {
       setIsLoading(true);
       setError("");
 
-      const [statsRes, studentsRes, enrollmentsRes, applicationsRes, companiesRes, coursesRes, certsRes, partnershipsRes] =
+      const [statsRes, studentsRes, enrollmentsRes, applicationsRes, companiesRes, coursesRes, certsRes, partnershipsRes, catalogueApplicationsRes] =
         await Promise.all([
           apiRequest("/api/admin/stats").catch(() => null),
           apiRequest("/api/admin/students").catch(() => null),
@@ -232,6 +233,7 @@ export default function AdminDashboard() {
           apiRequest("/api/admin/courses").catch(() => null),
           apiRequest("/api/certificates").catch(() => null),
           apiRequest("/api/admin/partnerships").catch(() => null),
+          apiRequest("/api/catalogue-applications/admin/all").catch(() => null),
         ]);
 
       if (statsRes?.stats) setStats(statsRes.stats);
@@ -242,6 +244,7 @@ export default function AdminDashboard() {
       if (coursesRes?.courses) setCourses(coursesRes.courses);
       if (certsRes?.certificates) setCertificates(certsRes.certificates);
       if (partnershipsRes?.partnerships) setPartnerships(partnershipsRes.partnerships);
+      if (catalogueApplicationsRes?.applications) setCatalogueApplications(catalogueApplicationsRes.applications);
     } catch (err) {
       setError(err.message || "Unable to load admin data.");
     } finally {
@@ -266,6 +269,22 @@ export default function AdminDashboard() {
       await loadAdminData();
     } catch (err) {
       setError(err.message || "Unable to update enrollment.");
+    }
+  }
+
+  async function handleUpdateCatalogueApplication(applicationId, status) {
+    setMessage("");
+    setError("");
+    try {
+      const res = await apiRequest(`/api/catalogue-applications/${applicationId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setMessage(res.message || `Catalogue application status updated to ${status}.`);
+      setConfirmModal(null);
+      await loadAdminData();
+    } catch (err) {
+      setError(err.message || "Unable to update catalogue application.");
     }
   }
 
@@ -611,6 +630,21 @@ export default function AdminDashboard() {
     });
   }, [courses, search]);
 
+  const filteredCatalogueApplications = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return catalogueApplications.filter((a) => {
+      const matchesSearch =
+        !q ||
+        (a.full_name || "").toLowerCase().includes(q) ||
+        (a.email || "").toLowerCase().includes(q) ||
+        (a.title || "").toLowerCase().includes(q);
+      const matchesStatus =
+        filter === "All" ||
+        (a.status || "").toLowerCase() === filter.toLowerCase();
+      return matchesSearch && matchesStatus;
+    });
+  }, [catalogueApplications, search, filter]);
+
   function formatDate(value) {
     if (!value) return "Date unavailable";
     const d = new Date(value);
@@ -771,6 +805,19 @@ export default function AdminDashboard() {
         >
           <Users size={15} /> Partnerships
           <span className="admin-tab-count">{partnerships.length}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`admin-tab ${tab === "catalogue-applications" ? "active" : ""}`}
+          onClick={() => {
+            setTab("catalogue-applications");
+            setSearch("");
+            setFilter("All");
+          }}
+        >
+          <FileText size={15} /> Catalogue Applications
+          <span className="admin-tab-count">{catalogueApplications.length}</span>
         </button>
       </nav>
 
@@ -1655,6 +1702,124 @@ export default function AdminDashboard() {
                               onClick={() => handleUpdatePartnership(p.id, "ended")}
                             >
                               End
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB: CATALOGUE APPLICATIONS */}
+      {tab === "catalogue-applications" && (
+        <section className="admin-panel">
+          <div className="admin-panel-heading">
+            <div>
+              <h2>Catalogue Applications Review</h2>
+              <p>Review and approve/reject student applications for catalogue internships and projects.</p>
+            </div>
+          </div>
+
+          <div className="admin-toolbar">
+            <div className="admin-search">
+              <Search size={18} />
+              <input
+                type="text"
+                placeholder="Search student name, email, or item title..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search catalogue applications"
+              />
+            </div>
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              aria-label="Filter catalogue applications by status"
+            >
+              <option value="All">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+
+          {filteredCatalogueApplications.length === 0 ? (
+            <p className="admin-empty">No catalogue applications match your query.</p>
+          ) : (
+            <div className="admin-table-container">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>App ID</th>
+                    <th>Student Name & Email</th>
+                    <th>Item Type</th>
+                    <th>Item Title</th>
+                    <th>Category</th>
+                    <th>Applied Date</th>
+                    <th>Status</th>
+                    <th>Decision Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCatalogueApplications.map((app) => (
+                    <tr key={app.id}>
+                      <td>#{app.id}</td>
+                      <td>
+                        <strong>{app.full_name}</strong>
+                        <div style={{ color: "#64748b", fontSize: "12px" }}>
+                          {app.email}
+                        </div>
+                      </td>
+                      <td>
+                        <span style={{ textTransform: "capitalize", fontSize: "11px", fontWeight: 700 }}>
+                          {app.item_type}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>{app.title}</strong>
+                        <div style={{ color: "#64748b", fontSize: "12px" }}>
+                          {app.category}
+                        </div>
+                      </td>
+                      <td>{formatDate(app.applied_at)}</td>
+                      <td>
+                        <span className={`badge badge-${app.status || "pending"}`}>
+                          {app.status || "Pending"}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: "6px" }}>
+                          {app.status !== "approved" && (
+                            <button
+                              type="button"
+                              className="admin-approve"
+                              onClick={() => handleUpdateCatalogueApplication(app.id, "approved")}
+                              title="Approve this application"
+                            >
+                              <CheckCircle size={14} /> Approve
+                            </button>
+                          )}
+                          {app.status !== "rejected" && (
+                            <button
+                              type="button"
+                              className="admin-reject"
+                              onClick={() =>
+                                setConfirmModal({
+                                  type: "catalogueApplication",
+                                  id: app.id,
+                                  title: `Reject Application #${app.id}?`,
+                                  message: `Are you sure you want to reject the ${app.item_type} application for ${app.full_name}?`,
+                                  onConfirm: () => handleUpdateCatalogueApplication(app.id, "rejected"),
+                                })
+                              }
+                              title="Reject this application"
+                            >
+                              <XCircle size={14} /> Reject
                             </button>
                           )}
                         </div>

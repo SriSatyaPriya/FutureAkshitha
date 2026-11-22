@@ -1,6 +1,4 @@
-
-@'
-# Dependencies
+﻿# Dependencies
 node_modules/
 **/node_modules/
 
@@ -9,7 +7,12 @@ node_modules/
 .env.*
 !.env.example
 !.env.*.example
-!frontend/.env.production
+
+# Certificates and private keys
+backend/certs/
+*.key
+*.p12
+*.pfx
 
 # Build outputs
 frontend/dist/
@@ -27,4 +30,3 @@ npm-debug.log*
 .vscode/
 .DS_Store
 Thumbs.db
-'@ | Set-Content -Path .gitignore -Encoding utf8

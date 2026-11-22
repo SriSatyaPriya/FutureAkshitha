@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Search, Clock3, BookOpen, Code2, Cloud, ShieldCheck, Smartphone,
-  BarChart3, BrainCircuit, GitBranch, X, CheckCircle2, ArrowRight,
-  GraduationCap, BriefcaseBusiness, Sparkles, Layers3, Award, Filter,
-  Globe, FileText, Rocket, Monitor, List, Users as UsersIcon,
+  Search, Clock3, BookOpen, X, CheckCircle2, ArrowRight,
+  GraduationCap, BriefcaseBusiness, Sparkles, Award, Filter,
+  Globe, FileText, Rocket, Monitor, Zap, Loader2,
 } from "lucide-react";
 import { getCurrentUser } from "../services/demoStore";
 import { apiRequest } from "../services/api";
@@ -27,10 +26,28 @@ function formatDuration(item) {
 
 function formatMeta(item) {
   const parts = [];
-  if (item.language) parts.push(item.language);
   if (item.vertical) parts.push(item.vertical);
   if (item.delivery_mode) parts.push(item.delivery_mode);
   return parts;
+}
+
+// In-memory catalogue cache keyed by the full request URL.
+// TTL is 5 minutes; stale entries are ignored on read.
+const CATALOGUE_CACHE = new Map();
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+function getCachedCatalogue(url) {
+  const entry = CATALOGUE_CACHE.get(url);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > CACHE_TTL_MS) {
+    CATALOGUE_CACHE.delete(url);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedCatalogue(url, data) {
+  CATALOGUE_CACHE.set(url, { data, timestamp: Date.now() });
 }
 
 export default function Courses() {
@@ -49,7 +66,6 @@ export default function Courses() {
   const [page, setPage] = useState(1);
   const [limit] = useState(50);
 
-  const [selectedItem, setSelectedItem] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [enrollments, setEnrollments] = useState([]);
   const [notice, setNotice] = useState("");
@@ -57,11 +73,21 @@ export default function Courses() {
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [autoEnrollItem, setAutoEnrollItem] = useState(null);
+  const [enrollPendingItem, setEnrollPendingItem] = useState(null);
+  const [isEnrolling, setIsEnrolling] = useState(false);
+  const [enrollmentReceipt, setEnrollmentReceipt] = useState(null);
+  const [catalogueApplications, setCatalogueApplications] = useState([]);
+  const [applicationPendingItem, setApplicationPendingItem] = useState(null);
+  const [isApplying, setIsApplying] = useState(false);
+  const [applicationReceipt, setApplicationReceipt] = useState(null);
+  const loadCoursesRef = useRef(null);
 
   const FILTER_ITEM_TYPES = ["All Types", "Course", "Internship", "Project"];
   const LANGUAGES = ["All Languages", "English", "Hindi"];
 
   useEffect(() => {
+    const abortController = new AbortController();
     let cancelled = false;
 
     async function loadCourses() {
@@ -84,15 +110,34 @@ export default function Courses() {
         params.set("page", String(page));
         params.set("limit", String(limit));
 
-        const response = await apiRequest(`/api/courses?${params.toString()}`);
+        const url = `/api/courses?${params.toString()}`;
+
+        // Serve from cache if available (avoid repeated network requests).
+        const cached = getCachedCatalogue(url);
+        if (cached) {
+          if (!cancelled) {
+            setCourses(cached.courses);
+            setTotal(cached.total);
+            setIsLoading(false);
+          }
+          return;
+        }
+
+        const response = await apiRequest(url, { signal: abortController.signal });
         const rows = Array.isArray(response) ? response : (response.courses || []);
         const totalCount = (response && response.pagination && response.pagination.total) || rows.length;
+
+        // Cache successful responses for repeat filter navigation.
+        setCachedCatalogue(url, { courses: rows, total: totalCount });
 
         if (!cancelled) {
           setCourses(rows);
           setTotal(totalCount);
         }
       } catch (err) {
+        if (err.name === "AbortError") {
+          return;
+        }
         if (!cancelled) {
           setLoadError(err.message || "Unable to load catalogue.");
         }
@@ -125,24 +170,36 @@ export default function Courses() {
         .catch((err) => {
           console.error("Unable to load enrollments:", err);
         });
+
+      apiRequest("/api/catalogue-applications/my")
+        .then((response) => {
+          const rows = Array.isArray(response) ? response : (response.applications || []);
+          if (!cancelled) {
+            setCatalogueApplications(
+              rows.map((item) => ({
+                id: item.id,
+                studentId: item.student_id ?? item.studentId ?? user.id,
+                courseId: item.course_id ?? item.courseId,
+                itemType: item.item_type,
+                status: item.status,
+                appliedAt: item.applied_at,
+              }))
+            );
+          }
+        })
+        .catch((err) => {
+          console.error("Unable to load catalogue applications:", err);
+        });
     }
 
     loadCourses();
+    loadCoursesRef.current = loadCourses;
 
     return () => {
       cancelled = true;
+      abortController.abort();
     };
-  }, [search, itemType, annexure, category, language, vertical, credits, minHours, maxHours, minWeeks, maxWeeks, page]);
-
-  useEffect(() => {
-    function handleKeyDown(event) {
-      if (event.key === "Escape") setSelectedItem(null);
-    }
-    if (selectedItem) {
-      window.addEventListener("keydown", handleKeyDown);
-    }
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedItem]);
+}, [search, itemType, annexure, category, language, vertical, credits, minHours, maxHours, minWeeks, maxWeeks, page, limit]);
 
   const myEnrollments = useMemo(() => {
     if (!currentUser?.id) return [];
@@ -153,6 +210,56 @@ export default function Courses() {
 
   const isEnrolled = (courseId) =>
     myEnrollments.some((item) => String(item.courseId) === String(courseId));
+
+  const isApplied = (courseId) =>
+    catalogueApplications.some((item) => String(item.courseId) === String(courseId));
+
+  const getApplicationStatus = (courseId) => {
+    const app = catalogueApplications.find((item) => String(item.courseId) === String(courseId));
+    return app ? app.status : null;
+  };
+
+  // Auto-open enrollment confirmation when returning from login with ?enroll=<courseId>.
+  useEffect(() => {
+    if (!currentUser?.id || !courses.length) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const enrollId = params.get("enroll");
+    if (!enrollId) return;
+
+    const course = courses.find((c) => String(c.id) === String(enrollId));
+    if (course) {
+      const already = myEnrollments.some(
+        (item) => String(item.courseId) === String(course.id)
+      );
+      if (!already) {
+        setAutoEnrollItem(course);
+      }
+      // Clean the URL param so a refresh doesn't re-trigger.
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [currentUser, courses, myEnrollments]);
+
+  // Auto-open application confirmation when returning from login with ?apply=<courseId>.
+  useEffect(() => {
+    if (!currentUser?.id || !courses.length) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const applyId = params.get("apply");
+    if (!applyId) return;
+
+    const course = courses.find((c) => String(c.id) === String(applyId));
+    if (course) {
+      const already = catalogueApplications.some(
+        (item) => String(item.courseId) === String(course.id)
+      );
+      if (!already) {
+        setApplicationPendingItem(course);
+      }
+      // Clean the URL param so a refresh doesn't re-trigger.
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [currentUser, courses, catalogueApplications]);
 
   const sectionsWithCounts = useMemo(() => {
     return SECTIONS.map((section) => {
@@ -180,7 +287,7 @@ export default function Courses() {
   async function handleEnroll(item) {
     const user = getCurrentUser();
     if (!user) {
-      setNotice("Please log in or register as a student to enroll.");
+      sessionStorage.setItem("future-akshitha:pending-enroll-course", String(item.id));
       navigate("/login");
       return;
     }
@@ -192,6 +299,13 @@ export default function Courses() {
       setNotice("This item has an invalid database ID.");
       return;
     }
+    setEnrollPendingItem(item);
+  }
+
+  async function confirmEnroll(item) {
+    const user = getCurrentUser();
+    setIsEnrolling(true);
+    setNotice("");
     try {
       await apiRequest("/api/enrollments", {
         method: "POST",
@@ -208,8 +322,22 @@ export default function Courses() {
           status: item.status,
         }))
       );
-      setNotice(`Enrollment request submitted for ${item.title}!`);
-      setSelectedItem(null);
+      const enrollmentId = rows.find(
+        (r) => String(r.course_id ?? r.courseId) === String(item.id)
+      );
+      setEnrollmentReceipt({
+        id: enrollmentId ? (enrollmentId.id || enrollmentId.enrollment_id || "ENR-" + Date.now()) : "ENR-" + Date.now(),
+        courseId: item.id,
+        courseTitle: item.title,
+        courseLanguage: item.language || "Not specified",
+        studentName: user?.fullName || user?.full_name || "Not provided",
+        studentEmail: user?.email || "Not provided",
+        duration: formatDuration(item) || "Not specified",
+        credits: item.credits || 0,
+        enrolledAt: new Date().toISOString(),
+      });
+      setEnrollPendingItem(null);
+      setIsEnrolling(false);
     } catch (err) {
       const errMsg = String(err.message || "");
       if (errMsg.toLowerCase().includes("already enrolled")) {
@@ -220,32 +348,82 @@ export default function Courses() {
       } else {
         setNotice(errMsg || "Unable to enroll. Please try again.");
       }
+      setEnrollPendingItem(null);
+      setIsEnrolling(false);
     }
   }
 
-  async function handleBookDemo(item) {
+  async function handleApply(item) {
     const user = getCurrentUser();
     if (!user) {
-      setNotice("Please log in as a student to book a demo.");
+      sessionStorage.setItem("future-akshitha:pending-apply-course", String(item.id));
+      sessionStorage.setItem("future-akshitha:pending-apply-type", String(item.item_type));
       navigate("/login");
       return;
     }
     if (String(user.role || "").toLowerCase() !== "student") {
-      setNotice("Only student accounts can book demo sessions.");
+      setNotice("Only student accounts can apply for internships or projects.");
       return;
     }
-    try {
-      const res = await apiRequest(`/api/courses/${item.id}/demo`, { method: "POST" });
-      setNotice(res.message || "Demo request received.");
-      setSelectedItem(null);
-    } catch (err) {
-      setNotice(err.message || "Unable to request a demo. Please try again.");
+    if (!Number.isInteger(Number(item.id))) {
+      setNotice("This item has an invalid database ID.");
+      return;
     }
+    setApplicationPendingItem(item);
   }
 
-  function handleOpen(item) {
+  async function confirmApply(item) {
+    const user = getCurrentUser();
+    setIsApplying(true);
     setNotice("");
-    setSelectedItem(item);
+    try {
+      await apiRequest("/api/catalogue-applications", {
+        method: "POST",
+        body: JSON.stringify({
+          course_id: Number(item.id),
+          item_type: item.item_type,
+        }),
+      });
+      const response = await apiRequest("/api/catalogue-applications/my");
+      const rows = Array.isArray(response) ? response : (response.applications || []);
+      setCatalogueApplications(
+        rows.map((item) => ({
+          id: item.id,
+          studentId: item.student_id ?? item.studentId ?? user.id,
+          courseId: item.course_id ?? item.courseId,
+          itemType: item.item_type,
+          status: item.status,
+          appliedAt: item.applied_at,
+        }))
+      );
+      const appId = rows.find(
+        (r) => String(r.course_id ?? r.courseId) === String(item.id)
+      );
+      setApplicationReceipt({
+        id: appId ? (appId.id || appId.enrollment_id || "APP-" + Date.now()) : "APP-" + Date.now(),
+        courseId: item.id,
+        courseTitle: item.title,
+        itemType: item.item_type,
+        studentName: user?.fullName || user?.full_name || "Not provided",
+        studentEmail: user?.email || "Not provided",
+        status: "pending",
+        appliedAt: new Date().toISOString(),
+      });
+      setApplicationPendingItem(null);
+      setIsApplying(false);
+    } catch (err) {
+      const errMsg = String(err.message || "");
+      if (errMsg.toLowerCase().includes("already applied")) {
+        setNotice(`You have already applied for ${item.title}.`);
+      } else if (errMsg.toLowerCase().includes("token") || errMsg.toLowerCase().includes("log in")) {
+        setNotice("Your session has expired. Please sign in again.");
+        setTimeout(() => navigate("/login"), 1200);
+      } else {
+        setNotice(errMsg || "Unable to apply. Please try again.");
+      }
+      setApplicationPendingItem(null);
+      setIsApplying(false);
+    }
   }
 
   function handleClearFilters() {
@@ -366,7 +544,7 @@ export default function Courses() {
           </div>
 
           <div className="courses-filter-group" aria-label="Filter by section">
-            {SECTIONS.map((section) => {
+            {sectionsWithCounts.map((section) => {
               const active = annexure === section.annexure && category === section.category;
               const Icon = section.icon;
               return (
@@ -377,6 +555,8 @@ export default function Courses() {
                   onClick={() => {
                     setAnnexure(active ? "" : section.annexure);
                     setCategory(active ? "" : section.category);
+                    // Clear incompatible itemType filter when selecting a section
+                    setItemType(active ? "" : section.itemType);
                     setPage(1);
                   }}
                 >
@@ -438,20 +618,102 @@ export default function Courses() {
           </label>
         </div>
 
-        <div className="courses-results-line">
-          <span>
-            Showing <strong>{courses.length}</strong> of <strong>{total}</strong>{" "}
-            catalogue records
-          </span>
-          {(search || itemType || annexure || category || language || vertical || credits || minHours || maxHours || minWeeks || maxWeeks) && (
-            <button type="button" onClick={handleClearFilters}>Clear all filters</button>
-          )}
-        </div>
+        {/* Results line (only after data loads) */}
+        {!isLoading && !loadError && (
+          <div className="courses-results-line">
+            <span>
+              Showing <strong>{courses.length}</strong> of <strong>{total}</strong>{" "}
+              catalogue records
+            </span>
+            {(search || itemType || annexure || category || language || vertical || credits || minHours || maxHours || minWeeks || maxWeeks) && (
+              <button type="button" onClick={handleClearFilters}>Clear all filters</button>
+            )}
+          </div>
+        )}
 
-        {isLoading && <p role="status">Loading catalogue...</p>}
+        {/* Loading skeleton cards */}
+        {isLoading && !loadError && (
+          <div className="courses-loading-skeleton">
+            <div className="course-skeleton">
+              <div className="skeleton-top">
+                <span className="skeleton-badge"></span>
+                <span className="skeleton-credits"></span>
+              </div>
+              <div className="skeleton-body">
+                <span className="skeleton-category"></span>
+                <h3 className="skeleton-title"></h3>
+                <p className="skeleton-desc"></p>
+                <div className="skeleton-meta">
+                  <span className="skeleton-meta-item"></span>
+                  <span className="skeleton-meta-item"></span>
+                </div>
+                <div className="skeleton-skills">
+                  <span className="skeleton-skill"></span>
+                  <span className="skeleton-skill"></span>
+                </div>
+              </div>
+              <div className="skeleton-footer">
+                <span className="skeleton-button"></span>
+                <span className="skeleton-button"></span>
+              </div>
+            </div>
+            <div className="course-skeleton">
+              <div className="skeleton-top">
+                <span className="skeleton-badge"></span>
+                <span className="skeleton-credits"></span>
+              </div>
+              <div className="skeleton-body">
+                <span className="skeleton-category"></span>
+                <h3 className="skeleton-title"></h3>
+                <p className="skeleton-desc"></p>
+                <div className="skeleton-meta">
+                  <span className="skeleton-meta-item"></span>
+                  <span className="skeleton-meta-item"></span>
+                </div>
+                <div className="skeleton-skills">
+                  <span className="skeleton-skill"></span>
+                  <span className="skeleton-skill"></span>
+                </div>
+              </div>
+              <div className="skeleton-footer">
+                <span className="skeleton-button"></span>
+                <span className="skeleton-button"></span>
+              </div>
+            </div>
+            <div className="course-skeleton">
+              <div className="skeleton-top">
+                <span className="skeleton-badge"></span>
+                <span className="skeleton-credits"></span>
+              </div>
+              <div className="skeleton-body">
+                <span className="skeleton-category"></span>
+                <h3 className="skeleton-title"></h3>
+                <p className="skeleton-desc"></p>
+                <div className="skeleton-meta">
+                  <span className="skeleton-meta-item"></span>
+                  <span className="skeleton-meta-item"></span>
+                </div>
+                <div className="skeleton-skills">
+                  <span className="skeleton-skill"></span>
+                  <span className="skeleton-skill"></span>
+                </div>
+              </div>
+              <div className="skeleton-footer">
+                <span className="skeleton-button"></span>
+                <span className="skeleton-button"></span>
+              </div>
+            </div>
+          </div>
+        )}
 
-        {loadError && (
-          <p className="auth-message" role="alert">{loadError}</p>
+        {/* Error state with Retry */}
+        {loadError && !isLoading && (
+          <div className="courses-error-state">
+            <p className="auth-message" role="alert">{loadError}</p>
+            <button type="button" onClick={() => { setLoadError(""); loadCoursesRef.current?.(); }}>
+              Retry
+            </button>
+          </div>
         )}
 
         {!isLoading && !loadError && courses.length > 0 ? (
@@ -504,14 +766,6 @@ export default function Courses() {
                   </div>
 
                   <div className="course-card-footer">
-                    <button
-                      type="button"
-                      className="course-details-button"
-                      onClick={() => handleOpen(item)}
-                    >
-                      View Details <ArrowRight size={16} />
-                    </button>
-
                     {item.item_type === "course" && !enrolled ? (
                       <button
                         type="button"
@@ -520,16 +774,34 @@ export default function Courses() {
                       >
                         Enroll now <ArrowRight size={16} />
                       </button>
-                    ) : (
+                    ) : item.item_type === "course" && enrolled ? (
                       <button
                         type="button"
                         className="course-enroll-button enrolled"
-                        onClick={enrolled ? () => navigate("/student-dashboard") : () => handleBookDemo(item)}
+                        onClick={() => navigate("/student-dashboard")}
                       >
-                        {enrolled ? "Enrolled" : "Book Demo"}
-                        {enrolled ? <CheckCircle2 size={16} /> : <ArrowRight size={16} />}
+                        Enrolled <CheckCircle2 size={16} />
                       </button>
-                    )}
+                    ) : null}
+                    {(item.item_type === "internship" || item.item_type === "project") && !isApplied(item.id) ? (
+                      <button
+                        type="button"
+                        className="course-apply-button"
+                        onClick={() => handleApply(item)}
+                      >
+                        Apply Now <ArrowRight size={16} />
+                      </button>
+                    ) : (item.item_type === "internship" || item.item_type === "project") && isApplied(item.id) ? (
+                      <button
+                        type="button"
+                        className="course-enroll-button enrolled"
+                        onClick={() => navigate("/student-dashboard")}
+                        disabled
+                      >
+                        {getApplicationStatus(item.id) === "approved" ? "Approved" : getApplicationStatus(item.id) === "rejected" ? "Rejected" : "Applied"}
+                        {getApplicationStatus(item.id) === "approved" ? <CheckCircle2 size={16} /> : <Clock3 size={16} />}
+                      </button>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -580,119 +852,293 @@ export default function Courses() {
         </section>
       </section>
 
-      {/* Detail Modal */}
-      {selectedItem && (
+      {/* Enrollment confirmation modal */}
+      {(enrollPendingItem || autoEnrollItem) && (
         <div
-          className="course-modal-backdrop"
+          className="enroll-modal-backdrop"
           role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setSelectedItem(null);
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setEnrollPendingItem(null);
+              setAutoEnrollItem(null);
+            }
           }}
         >
-          <section className="course-modal" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
+          <section className="enroll-modal" role="dialog" aria-modal="true" aria-labelledby="enroll-confirm-title">
             <button
               type="button"
-              className="course-modal-close"
-              onClick={() => setSelectedItem(null)}
-              aria-label="Close details"
+              className="enroll-modal-close"
+              onClick={() => { setEnrollPendingItem(null); setAutoEnrollItem(null); }}
+              aria-label="Close"
             >
-              <X size={21} />
+              <X size={20} />
             </button>
-
-            <span className="course-modal-label">
-              <BookOpen size={16} /> CATALOGUE DETAILS
+            <span className="enroll-modal-label">
+              <Zap size={15} /> Confirm Enrolment
             </span>
-            <h2 id="course-modal-title">{selectedItem.title}</h2>
-
-            <div className="course-modal-grid">
-              <div className="course-modal-field">
-                <span className="field-label">Section</span>
-                <span className="field-value">{selectedItem.source_category}</span>
+            <h2 id="enroll-confirm-title">
+              Enrol in <span style={{ color: "#e6b85c" }}>{(enrollPendingItem || autoEnrollItem)?.title}</span>?
+            </h2>
+            <div className="enroll-modal-fields">
+              <div className="enroll-modal-field">
+                <span className="field-label">STUDENT</span>
+                <span className="field-value">{currentUser?.fullName || currentUser?.full_name || "Not provided"}</span>
               </div>
-              <div className="course-modal-field">
-                <span className="field-label">Annexure</span>
-                <span className="field-value">{selectedItem.source_annexure}</span>
+              <div className="enroll-modal-field">
+                <span className="field-label">EMAIL</span>
+                <span className="field-value">{currentUser?.email || "Not provided"}</span>
               </div>
-              <div className="course-modal-field">
-                <span className="field-label">Type</span>
-                <span className="field-value">{selectedItem.item_type}</span>
+              <div className="enroll-modal-field">
+                <span className="field-label">COURSE</span>
+                <span className="field-value" style={{ color: "#E9B957", fontWeight: 700 }}>
+                  {(enrollPendingItem || autoEnrollItem)?.title}
+                </span>
               </div>
-              <div className="course-modal-field">
-                <span className="field-label">Language</span>
-                <span className="field-value">{selectedItem.language || "Not specified"}</span>
+              <div className="enroll-modal-field">
+                <span className="field-label">CATEGORY</span>
+                <span className="field-value">
+                  {(enrollPendingItem || autoEnrollItem)?.source_category || (enrollPendingItem || autoEnrollItem)?.item_type?.toUpperCase()}
+                </span>
               </div>
-              {selectedItem.vertical && (
-                <div className="course-modal-field">
-                  <span className="field-label">Vertical</span>
-                  <span className="field-value">{selectedItem.vertical}</span>
-                </div>
-              )}
-              {selectedItem.skills && (
-                <div className="course-modal-field">
-                  <span className="field-label">Skills / Subjects</span>
-                  <span className="field-value">{selectedItem.skills}</span>
-                </div>
-              )}
-              {selectedItem.delivery_mode && (
-                <div className="course-modal-field">
-                  <span className="field-label">Delivery Mode</span>
-                  <span className="field-value">{selectedItem.delivery_mode}</span>
-                </div>
-              )}
-              {selectedItem.credits && (
-                <div className="course-modal-field">
-                  <span className="field-label">Credits</span>
-                  <span className="field-value">{selectedItem.credits}</span>
-                </div>
-              )}
-              {selectedItem.duration_hours && (
-                <div className="course-modal-field">
-                  <span className="field-label">Duration (Hours)</span>
-                  <span className="field-value">{selectedItem.duration_hours}</span>
-                </div>
-              )}
-              {selectedItem.duration_weeks && (
-                <div className="course-modal-field">
-                  <span className="field-label">Duration (Weeks)</span>
-                  <span className="field-value">{selectedItem.duration_weeks}</span>
-                </div>
-              )}
-              {selectedItem.duration && (
-                <div className="course-modal-field">
-                  <span className="field-label">Duration</span>
-                  <span className="field-value">{selectedItem.duration}</span>
-                </div>
-              )}
-              <div className="course-modal-field">
-                <span className="field-label">Public Status</span>
-                <span className="field-value status-badge">{selectedItem.status}</span>
+              <div className="enroll-modal-field">
+                <span className="field-label">LANGUAGE</span>
+                <span className="field-value">
+                  {(enrollPendingItem || autoEnrollItem)?.language || "Not specified"}
+                </span>
               </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">DURATION</span>
+                <span className="field-value">
+                  {formatDuration(enrollPendingItem || autoEnrollItem) || "Not specified"}
+                </span>
+              </div>
+              {(enrollPendingItem || autoEnrollItem)?.credits && (
+                <div className="enroll-modal-field">
+                  <span className="field-label">CREDITS</span>
+                  <span className="field-value">
+                    {(enrollPendingItem || autoEnrollItem)?.credits} Credits
+                  </span>
+                </div>
+              )}
             </div>
-
-            {selectedItem.description && (
-              <div className="course-modal-section">
-                <h3>Description</h3>
-                <p>{selectedItem.description}</p>
-              </div>
-            )}
-
-            <div className="course-modal-actions">
-              <button type="button" className="course-modal-secondary" onClick={() => setSelectedItem(null)}>
-                Back to catalogue
+            <div className="enroll-modal-actions" style={{ gap: 10 }}>
+              <button type="button" className="enroll-modal-cancel" onClick={() => { setEnrollPendingItem(null); setAutoEnrollItem(null); }}>
+                Cancel
               </button>
-              {selectedItem.item_type === "course" && !isEnrolled(selectedItem.id) ? (
-                <button type="button" className="course-modal-primary" onClick={() => handleEnroll(selectedItem)}>
-                  Enroll in this course <ArrowRight size={17} />
-                </button>
-              ) : (
-                <button type="button" className="course-modal-secondary" onClick={() => navigate("/student-dashboard")}>
-                  Go to dashboard <ArrowRight size={17} />
-                </button>
-              )}
+              <button type="button" className="enroll-modal-confirm" onClick={() => confirmEnroll(enrollPendingItem || autoEnrollItem)} disabled={isEnrolling}>
+                {isEnrolling ? (<> <Loader2 size={15} className="enroll-spin" /> Confirming...</>) : (<>Confirm Enrolment <ArrowRight size={17} /></>)}
+              </button>
             </div>
           </section>
         </div>
       )}
+
+      {/* Enrolment success modal */}
+      {enrollmentReceipt && (
+        <div className="enroll-modal-backdrop" role="presentation" onMouseDown={(e) => {
+          if (e.target === e.currentTarget) setEnrollmentReceipt(null);
+        }}>
+          <section className="enroll-modal" role="dialog" aria-modal="true" aria-labelledby="enroll-receipt-title">
+            <button type="button" className="enroll-modal-close" onClick={() => setEnrollmentReceipt(null)} aria-label="Close">
+              <X size={20} />
+            </button>
+            <span className="enroll-modal-label">
+              <CheckCircle2 size={15} style={{ color: "#22c55e" }} /> Enrolment Successful
+            </span>
+            <h2 id="enroll-receipt-title">
+              Congratulations! Enrolment Successful
+            </h2>
+            <p className="enroll-modal-success-message">
+              You have successfully enrolled in this course.
+            </p>
+            <div className="enroll-modal-fields">
+              <div className="enroll-modal-field">
+                <span className="field-label">STUDENT</span>
+                <span className="field-value">{enrollmentReceipt.studentName}</span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">COURSE</span>
+                <span className="field-value" style={{ color: "#E9B957", fontWeight: 700 }}>
+                  {enrollmentReceipt.courseTitle}
+                </span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">STATUS</span>
+                <span className="field-value" style={{ color: "#22c55e", fontWeight: 700 }}>
+                  Enrolled
+                </span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">ENROLLED ON</span>
+                <span className="field-value">
+                  {new Date(enrollmentReceipt.enrolledAt).toLocaleDateString()}
+                </span>
+              </div>
+            </div>
+            <div className="enroll-modal-actions" style={{ gap: 10 }}>
+              <button type="button" className="enroll-modal-cancel" onClick={() => { setEnrollmentReceipt(null); }}>
+                Continue Browsing
+              </button>
+              <button type="button" className="enroll-modal-confirm" onClick={() => { setEnrollmentReceipt(null); navigate("/student-dashboard"); }}>
+                View My Courses <ArrowRight size={17} />
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Catalogue application confirmation modal */}
+      {applicationPendingItem && (
+        <div
+          className="enroll-modal-backdrop"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setApplicationPendingItem(null);
+          }}
+        >
+          <section className="enroll-modal" role="dialog" aria-modal="true" aria-labelledby="apply-confirm-title">
+            <button
+              type="button"
+              className="enroll-modal-close"
+              onClick={() => setApplicationPendingItem(null)}
+              aria-label="Close"
+            >
+              <X size={20} />
+            </button>
+            <span className="enroll-modal-label">
+              <FileText size={15} /> Confirm Application
+            </span>
+            <h2 id="apply-confirm-title">
+              Apply for <span style={{ color: "#e6b85c" }}>{applicationPendingItem.title}</span>?
+            </h2>
+            <div className="enroll-modal-fields">
+              <div className="enroll-modal-field">
+                <span className="field-label">STUDENT</span>
+                <span className="field-value">{currentUser?.fullName || currentUser?.full_name || "Not provided"}</span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">EMAIL</span>
+                <span className="field-value">{currentUser?.email || "Not provided"}</span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">ITEM TYPE</span>
+                <span className="field-value" style={{ color: "#E9B957", fontWeight: 700 }}>
+                  {applicationPendingItem.item_type.charAt(0).toUpperCase() + applicationPendingItem.item_type.slice(1)}
+                </span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">COURSE / PROJECT</span>
+                <span className="field-value">
+                  {applicationPendingItem.title}
+                </span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">CATEGORY</span>
+                <span className="field-value">
+                  {applicationPendingItem.source_category || applicationPendingItem.item_type.toUpperCase()}
+                </span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">LANGUAGE</span>
+                <span className="field-value">
+                  {applicationPendingItem.language || "Not specified"}
+                </span>
+              </div>
+              {applicationPendingItem.duration && (
+                <div className="enroll-modal-field">
+                  <span className="field-label">DURATION</span>
+                  <span className="field-value">
+                    {formatDuration(applicationPendingItem)}
+                  </span>
+                </div>
+              )}
+              {applicationPendingItem.credits && (
+                <div className="enroll-modal-field">
+                  <span className="field-label">CREDITS</span>
+                  <span className="field-value">
+                    {applicationPendingItem.credits} Credits
+                  </span>
+                </div>
+              )}
+              {applicationPendingItem.skills && (
+                <div className="enroll-modal-field">
+                  <span className="field-label">SKILLS</span>
+                  <span className="field-value">
+                    {applicationPendingItem.skills}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div className="enroll-modal-actions" style={{ gap: 10 }}>
+              <button type="button" className="enroll-modal-cancel" onClick={() => setApplicationPendingItem(null)}>
+                Cancel
+              </button>
+              <button type="button" className="enroll-modal-confirm" onClick={() => confirmApply(applicationPendingItem)} disabled={isApplying}>
+                {isApplying ? (<> <Loader2 size={15} className="enroll-spin" /> Applying...</>) : (<>Confirm Application <ArrowRight size={17} /></>)}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Catalogue application success modal */}
+      {applicationReceipt && (
+        <div className="enroll-modal-backdrop" role="presentation" onMouseDown={(e) => {
+          if (e.target === e.currentTarget) setApplicationReceipt(null);
+        }}>
+          <section className="enroll-modal" role="dialog" aria-modal="true" aria-labelledby="apply-receipt-title">
+            <button type="button" className="enroll-modal-close" onClick={() => setApplicationReceipt(null)} aria-label="Close">
+              <X size={20} />
+            </button>
+            <span className="enroll-modal-label">
+              <CheckCircle2 size={15} style={{ color: "#22c55e" }} /> Application Submitted
+            </span>
+            <h2 id="apply-receipt-title">
+              Application Submitted Successfully
+            </h2>
+            <p className="enroll-modal-success-message">
+              Your application has been received and is pending review.
+            </p>
+            <div className="enroll-modal-fields">
+              <div className="enroll-modal-field">
+                <span className="field-label">STUDENT</span>
+                <span className="field-value">{applicationReceipt.studentName}</span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">ITEM TYPE</span>
+                <span className="field-value" style={{ color: "#E9B957", fontWeight: 700 }}>
+                  {applicationReceipt.itemType.charAt(0).toUpperCase() + applicationReceipt.itemType.slice(1)}
+                </span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">ITEM</span>
+                <span className="field-value">{applicationReceipt.courseTitle}</span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">STATUS</span>
+                <span className="field-value" style={{ color: "#f59e0b", fontWeight: 700 }}>
+                  Pending
+                </span>
+              </div>
+              <div className="enroll-modal-field">
+                <span className="field-label">APPLIED ON</span>
+                <span className="field-value">
+                  {new Date(applicationReceipt.appliedAt).toLocaleDateString()}
+                </span>
+              </div>
+            </div>
+            <div className="enroll-modal-actions" style={{ gap: 10 }}>
+              <button type="button" className="enroll-modal-cancel" onClick={() => { setApplicationReceipt(null); }}>
+                Continue Browsing
+              </button>
+              <button type="button" className="enroll-modal-confirm" onClick={() => { setApplicationReceipt(null); navigate("/student-dashboard"); }}>
+                View My Applications <ArrowRight size={17} />
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
     </main>
   );
 }

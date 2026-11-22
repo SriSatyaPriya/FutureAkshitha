@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -52,6 +52,7 @@ export default function StudentDashboard() {
   const [user, setUser] = useState(null);
   const [enrollments, setEnrollments] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [catalogueApplications, setCatalogueApplications] = useState([]);
   const [certificatesList, setCertificatesList] = useState([]);
   const [documentStatus, setDocumentStatus] = useState("Not submitted");
   const [reviewerNote, setReviewerNote] = useState("");
@@ -60,93 +61,138 @@ export default function StudentDashboard() {
   const [profileMessage, setProfileMessage] = useState(null);
   const [showProfileForm, setShowProfileForm] = useState(false);
 
-  useEffect(() => {
+  const loadRecords = useCallback(async () => {
     const currentUser = getCurrentUser();
-
     if (!currentUser) {
       navigate("/login");
-      return;
+      return null;
     }
 
-    setUser(currentUser);
-
-    async function loadRecords() {
-      try {
-        const data = await apiRequest("/api/auth/profile");
-        const profile = data.user || null;
-        if (profile) {
-          setUser((u) => ({ ...(u || {}), ...profile, fullName: profile.full_name }));
-          setProfileForm({
-            phone: profile.phone || "",
-            education: profile.education || "",
-            domain: profile.domain || "",
-            college: profile.college || "",
-            course: profile.course || "",
-            branch: profile.branch || "",
-            graduation_year: profile.graduation_year || "",
-            cgpa: profile.cgpa ?? "",
-            skills: profile.skills || "",
-          });
-        }
-      } catch {
-        // keep local user; profile form stays hidden
+    try {
+      const data = await apiRequest("/api/auth/profile");
+      const profile = data.user || null;
+      if (profile) {
+        setUser((u) => ({ ...(u || {}), ...profile, fullName: profile.full_name }));
+        setProfileForm({
+          phone: profile.phone || "",
+          education: profile.education || "",
+          domain: profile.domain || "",
+          college: profile.college || "",
+          course: profile.course || "",
+          branch: profile.branch || "",
+          graduation_year: profile.graduation_year || "",
+          cgpa: profile.cgpa ?? "",
+          skills: profile.skills || "",
+        });
       }
-
-      try {
-        const data = await apiRequest("/api/certificates/my");
-        setCertificatesList(data.certificates || []);
-      } catch {
-        setCertificatesList([]);
-      }
-
-      try {
-        const data = await apiRequest("/api/applications/my");
-        const rows = (data.applications || []).filter(
-          (item) => item.kind !== "job"
-        );
-        setApplications(rows);
-      } catch {
-        setApplications([]);
-      }
-
-      try {
-        const data = await apiRequest("/api/documents/my");
-        const submission = data.submission || null;
-        setDocumentStatus(
-          STATUS_LABELS[submission?.status] || "Not submitted"
-        );
-        setReviewerNote(submission?.reviewer_note || "");
-      } catch {
-        setDocumentStatus("Not submitted");
-      }
-
-      try {
-        const response = await apiRequest("/api/enrollments/my");
-        const rows = Array.isArray(response)
-          ? response
-          : response?.enrollments || response?.data || [];
-
-        setEnrollments(
-          rows.map((item) => ({
-            id: item.id,
-            studentId: item.student_id ?? item.studentId ?? currentUser.id,
-            courseId: item.course_id ?? item.courseId,
-            courseTitle: item.title ?? item.course_title ?? item.courseTitle ?? "Course",
-            category: item.domain || "IT",
-            status: item.status ? item.status.charAt(0).toUpperCase() + item.status.slice(1) : "Enrolled",
-            enrolledAt: item.enrolled_at || item.enrolledAt,
-            fee: item.fee,
-            credits: item.credits,
-            duration: item.duration,
-          }))
-        );
-      } catch {
-        setEnrollments([]);
-      }
+    } catch {
+      // keep local user; profile form stays hidden
     }
 
-    loadRecords();
-  }, [navigate]);
+    try {
+      const data = await apiRequest("/api/certificates/my");
+      setCertificatesList(data.certificates || []);
+    } catch {
+      setCertificatesList([]);
+    }
+
+    try {
+      const data = await apiRequest("/api/applications/my");
+      const rows = (data.applications || []).filter(
+        (item) => item.kind !== "job"
+      );
+      setApplications(rows);
+    } catch {
+      setApplications([]);
+    }
+
+    try {
+      const data = await apiRequest("/api/documents/my");
+      const submission = data.submission || null;
+      setDocumentStatus(
+        STATUS_LABELS[submission?.status] || "Not submitted"
+      );
+      setReviewerNote(submission?.reviewer_note || "");
+    } catch {
+      setDocumentStatus("Not submitted");
+    }
+
+    try {
+      const response = await apiRequest("/api/enrollments/my");
+      const rows = Array.isArray(response)
+        ? response
+        : response?.enrollments || response?.data || [];
+
+      setEnrollments(
+        rows.map((item) => ({
+          id: item.id,
+          studentId: item.student_id ?? item.studentId ?? currentUser.id,
+          courseId: item.course_id ?? item.courseId,
+          courseTitle: item.title ?? item.course_title ?? item.courseTitle ?? "Course",
+          category: item.domain || "IT",
+          language: item.language || "Not specified",
+          status: item.status ? item.status.charAt(0).toUpperCase() + item.status.slice(1) : "Enrolled",
+          enrolledAt: item.enrolled_at || item.enrolledAt,
+          fee: item.fee,
+          credits: item.credits,
+          duration: item.duration,
+        }))
+      );
+    } catch {
+      setEnrollments([]);
+    }
+
+    try {
+      const response = await apiRequest("/api/catalogue-applications/my");
+      const rows = Array.isArray(response)
+        ? response
+        : response?.applications || response?.data || [];
+
+      setCatalogueApplications(
+        rows.map((item) => ({
+          id: item.id,
+          studentId: item.student_id ?? item.studentId ?? currentUser.id,
+          courseId: item.course_id ?? item.courseId,
+          itemType: item.item_type,
+          title: item.title,
+          category: item.source_category || item.item_type.toUpperCase(),
+          language: item.language || "Not specified",
+          duration: item.duration || "Not specified",
+          credits: item.credits,
+          skills: item.skills,
+          status: item.status ? item.status.charAt(0).toUpperCase() + item.status.slice(1) : "Pending",
+          appliedAt: item.applied_at || item.appliedAt,
+        }))
+      );
+    } catch {
+      setCatalogueApplications([]);
+    }
+
+  return currentUser;
+}, [navigate]);
+
+useEffect(() => {
+  const currentUser = getCurrentUser();
+
+  if (!currentUser) {
+    navigate("/login");
+    return;
+  }
+
+  setUser(currentUser);
+  loadRecords();
+}, [loadRecords, navigate]);
+
+  useEffect(() => {
+    function handleFocus() {
+      const currentUser = getCurrentUser();
+      if (currentUser) {
+        loadRecords();
+      }
+    }
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [loadRecords]);
 
   function handleLogout() {
     clearCurrentUser();
@@ -581,14 +627,27 @@ export default function StudentDashboard() {
               <div>
                 <h3>{getEnrollmentTitle(item)}</h3>
                 {item.category && <p><strong>Category:</strong> {item.category}</p>}
+                {item.language && <p><strong>Language:</strong> {item.language}</p>}
+                {item.duration && <p><strong>Duration:</strong> {item.duration}</p>}
                 {item.credits && <p><strong>Credits:</strong> {item.credits}</p>}
                 {item.enrolledAt && (
                   <p><strong>Enrolled:</strong> {formatDate(item.enrolledAt)}</p>
                 )}
               </div>
-              <span className="dashboard-record-status">
-                {item.status || "Enrolled"}
-              </span>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <span
+                  className={`dashboard-record-status ${(item.status || "").toLowerCase()}`}
+                >
+                  {item.status || "Enrolled"}
+                </span>
+                <Link
+                  to="/courses"
+                  className="dashboard-action"
+                  style={{ padding: "8px 14px", fontSize: "12px" }}
+                >
+                  View Details <ArrowRight size={16} />
+                </Link>
+              </div>
             </article>
           ))
         )}
@@ -598,44 +657,131 @@ export default function StudentDashboard() {
         <div className="dashboard-panel-heading">
           <div>
             <h2>My Internship Applications</h2>
-            <p>Track the opportunities you have applied for.</p>
+            <p>Track your internship and project applications.</p>
           </div>
           <BriefcaseBusiness size={23} />
         </div>
 
-        {applications.length === 0 ? (
+        {applications.length === 0 && catalogueApplications.filter((a) => a.itemType === "internship").length === 0 ? (
           <div className="dashboard-empty">
             <BriefcaseBusiness size={28} />
-            <h3>No applications yet</h3>
-            <p>Explore internships and apply for suitable opportunities.</p>
-            <Link to="/#internships" className="dashboard-action">
-              Find Internships <ArrowRight size={17} />
+            <h3>No internship applications yet</h3>
+            <p>Explore internships in the course catalogue and apply for suitable opportunities.</p>
+            <Link to="/courses" className="dashboard-action">
+              Explore Courses <ArrowRight size={17} />
             </Link>
           </div>
         ) : (
-          applications.map((item, index) => (
+          <>
+            {applications.map((item, index) => (
+              <article
+                className="dashboard-record"
+                key={item.id || `${item.internship_id || item.title || "application"}-${index}`}
+              >
+                <div>
+                  <h3>{item.title || "Opportunity"}</h3>
+                  {item.kind && (
+                    <p><strong>Type:</strong> {item.kind === "job" ? "Job" : "Internship"}</p>
+                  )}
+                  <p>
+                    <strong>Company:</strong> {item.company_name || "Company not specified"}
+                  </p>
+                  <p>
+                    <strong>Applied:</strong> {formatDate(item.applied_at)}
+                  </p>
+                  {item.location && (
+                    <p><strong>Location:</strong> {item.location}</p>
+                  )}
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <span
+                    className={`dashboard-record-status ${(item.status || "applied").toLowerCase()}`}
+                  >
+                    {(item.status || "applied").charAt(0).toUpperCase() + (item.status || "applied").slice(1)}
+                  </span>
+                </div>
+              </article>
+            ))}
+            {catalogueApplications.filter((a) => a.itemType === "internship").map((item, index) => (
+              <article
+                className="dashboard-record"
+                key={`cat-${item.id}-${index}`}
+              >
+                <div>
+                  <h3>{item.title || "Internship"}</h3>
+                  <p><strong>Category:</strong> {item.category}</p>
+                  {item.language && <p><strong>Language:</strong> {item.language}</p>}
+                  {item.duration && <p><strong>Duration:</strong> {item.duration}</p>}
+                  {item.credits && <p><strong>Credits:</strong> {item.credits}</p>}
+                  <p><strong>Applied:</strong> {formatDate(item.appliedAt)}</p>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <span
+                    className={`dashboard-record-status ${(item.status || "Pending").toLowerCase()}`}
+                  >
+                    {item.status || "Pending"}
+                  </span>
+                  <Link
+                    to="/courses"
+                    className="dashboard-action"
+                    style={{ padding: "8px 14px", fontSize: "12px" }}
+                  >
+                    View Details <ArrowRight size={16} />
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </>
+        )}
+      </section>
+
+      <section className="dashboard-panel dashboard-records">
+        <div className="dashboard-panel-heading">
+          <div>
+            <h2>My Project Applications</h2>
+            <p>Track your student project applications.</p>
+          </div>
+          <FileText size={23} />
+        </div>
+
+        {catalogueApplications.filter((a) => a.itemType === "project").length === 0 ? (
+          <div className="dashboard-empty">
+            <FileText size={28} />
+            <h3>No project applications yet</h3>
+            <p>Explore student projects in the course catalogue and apply for suitable opportunities.</p>
+            <Link to="/courses" className="dashboard-action">
+              Explore Courses <ArrowRight size={17} />
+            </Link>
+          </div>
+        ) : (
+          catalogueApplications.filter((a) => a.itemType === "project").map((item, index) => (
             <article
               className="dashboard-record"
-              key={item.id || `${item.internship_id || item.title || "application"}-${index}`}
+              key={`cat-${item.id}-${index}`}
             >
               <div>
-                <h3>{item.title || "Opportunity"}</h3>
-                {item.kind && (
-                  <p><strong>Type:</strong> {item.kind === "job" ? "Job" : "Internship"}</p>
-                )}
-                <p>
-                  <strong>Company:</strong> {item.company_name || "Company not specified"}
-                </p>
-                <p>
-                  <strong>Applied:</strong> {formatDate(item.applied_at)}
-                </p>
-                {item.location && (
-                  <p><strong>Location:</strong> {item.location}</p>
-                )}
+                <h3>{item.title || "Project"}</h3>
+                <p><strong>Category:</strong> {item.category}</p>
+                {item.language && <p><strong>Language:</strong> {item.language}</p>}
+                {item.duration && <p><strong>Duration:</strong> {item.duration}</p>}
+                {item.credits && <p><strong>Credits:</strong> {item.credits}</p>}
+                {item.skills && <p><strong>Skills:</strong> {item.skills}</p>}
+                <p><strong>Applied:</strong> {formatDate(item.appliedAt)}</p>
               </div>
-              <span className="dashboard-record-status">
-                {(item.status || "applied").charAt(0).toUpperCase() + (item.status || "applied").slice(1)}
-              </span>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <span
+                  className={`dashboard-record-status ${(item.status || "Pending").toLowerCase()}`}
+                >
+                  {item.status || "Pending"}
+                </span>
+                <Link
+                  to="/courses"
+                  className="dashboard-action"
+                  style={{ padding: "8px 14px", fontSize: "12px" }}
+                >
+                  View Details <ArrowRight size={16} />
+                </Link>
+              </div>
             </article>
           ))
         )}

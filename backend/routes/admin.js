@@ -40,7 +40,7 @@ router.get("/stats", requireAdmin, async (req, res) => {
       "SELECT COUNT(*) AS pendingCompanies FROM companies WHERE verification_status = 'pending'"
     );
     const [[{ totalCourses }]] = await pool.query(
-      "SELECT COUNT(*) AS totalCourses FROM courses WHERE status = 'active'"
+      "SELECT COUNT(*) AS totalCourses FROM courses WHERE status IN ('published', 'active')"
     );
     const [[{ totalEnrollments }]] = await pool.query(
       "SELECT COUNT(*) AS totalEnrollments FROM enrollments"
