@@ -111,7 +111,7 @@ router.patch("/demo-bookings/:id", authenticate, requireRole("admin"), async (re
 // ---------------------------------------------------------------------------
 router.get("/", async (req, res) => {
   try {
-    const clauses = ["status = 'published'"];
+    const clauses = ["status IN ('published', 'active')"];
     const values = [];
 
     const search = String(req.query.search || "").trim();
@@ -171,8 +171,11 @@ router.get("/", async (req, res) => {
       values.push(Number(req.query.max_weeks));
     }
 
-    const page = Math.max(Number(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const limit = Math.min(
+      Math.max(1, Math.floor(Number(req.query.limit) || 50)),
+      100
+    );
     const offset = (page - 1) * limit;
 
     const [rows] = await pool.execute(
@@ -183,8 +186,8 @@ router.get("/", async (req, res) => {
        FROM courses
        WHERE ${clauses.join(" AND ")}
        ORDER BY source_order ASC, id ASC
-       LIMIT ? OFFSET ?`,
-      [...values, limit, offset]
+       LIMIT ${limit} OFFSET ${offset}`,
+      values
     );
 
     const [[{ total }]] = await pool.execute(
@@ -217,7 +220,7 @@ router.get("/:id", async (req, res) => {
               item_type, source_annexure, source_category, source_order, language,
               vertical, skills, delivery_mode, duration_hours, duration_weeks,
               created_at
-       FROM courses WHERE id = ? AND status = 'published'`,
+       FROM courses WHERE id = ? AND status IN ('published', 'active')`,
       [req.params.id]
     );
 
