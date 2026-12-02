@@ -187,21 +187,9 @@ app.use((error, req, res, next) => {
   next();
 });
 
-
 const PORT = process.env.PORT || 5000;
-
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`Future Akshitha backend running on port ${PORT}`);
-
-  pool
-    .query("SELECT 1")
-    .then(() => console.log("Database connection verified"))
-    .catch((error) => {
-      console.error("Database connection check failed:", error.code, error.message);
-      server.close(() => process.exit(1));
-    });
-});
-
 
   // Fail fast if the database is unreachable at startup.
   pool
